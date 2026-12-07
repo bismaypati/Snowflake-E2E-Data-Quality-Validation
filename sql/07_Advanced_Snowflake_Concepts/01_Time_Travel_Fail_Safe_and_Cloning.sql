@@ -1,0 +1,95 @@
+-- FAIL-SAFE
+-- Snowflake provides an additional 7-day recovery period
+-- after Time Travel retention expires for eligible permanent tables.
+-- Fail-safe is managed by Snowflake.
+-- Users cannot directly query or independently restore data
+-- during this period. Recovery requires Snowflake Support.
+
+
+-- Step 1: Read historical data using Time Travel
+
+SELECT *
+FROM E2E_QA_PROJECT_DB.RAW.TGT_EMPLOYEE_DATA
+AT (OFFSET => -300)
+ORDER BY EMPLOYEE_ID;
+
+SHOW TABLES LIKE 'TGT_EMPLOYEE_DATA'
+IN SCHEMA E2E_QA_PROJECT_DB.RAW;
+
+SELECT CURRENT_TIMESTAMP() AS CURRENT_TIME;
+
+--Time Travel using a timestamp
+-- Step 3: Historical query using a valid timestamp
+
+SELECT *
+FROM E2E_QA_PROJECT_DB.RAW.TGT_EMPLOYEE_DATA
+AT (
+    TIMESTAMP => '2026-12-02 21:58:33.287 -0800'::TIMESTAMP_TZ
+)
+ORDER BY EMPLOYEE_ID;
+
+--Time Travel using a query ID
+SELECT
+    QUERY_ID,
+    QUERY_TEXT,
+    START_TIME
+FROM TABLE(
+    INFORMATION_SCHEMA.QUERY_HISTORY(
+        RESULT_LIMIT => 10
+    )
+)
+WHERE QUERY_TEXT ILIKE '%TGT_EMPLOYEE_DATA%'
+ORDER BY START_TIME DESC;
+
+--Find a previous MERGE statement
+SELECT
+    QUERY_ID,
+    QUERY_TEXT,
+    START_TIME,
+    EXECUTION_STATUS
+FROM TABLE(
+    INFORMATION_SCHEMA.QUERY_HISTORY(
+        RESULT_LIMIT => 100
+    )
+)
+WHERE QUERY_TEXT ILIKE '%MERGE INTO TGT_EMPLOYEE_DATA%'
+ORDER BY START_TIME DESC;
+
+--Query data before the MERGE
+-- Step 6: Time Travel before a specific SQL statement
+
+SELECT *
+FROM E2E_QA_PROJECT_DB.RAW.TGT_EMPLOYEE_DATA
+BEFORE (
+    STATEMENT => '01c8d101-030d-d8e7-0035-6b4f000b301a'
+)
+ORDER BY EMPLOYEE_ID;
+
+--Create a historical clone
+-- Step 7: Clone target table before the MERGE
+
+CREATE TABLE TGT_EMPLOYEE_DATA_BEFORE_MERGE
+CLONE E2E_QA_PROJECT_DB.RAW.TGT_EMPLOYEE_DATA
+BEFORE (
+    STATEMENT => '01c8d101-030d-d8e7-0035-6b4f000b301a'
+);
+
+--check the table type
+SHOW TABLES LIKE 'TGT_EMPLOYEE_DATA'
+IN SCHEMA E2E_QA_PROJECT_DB.RAW;
+
+-- DATABASE CLONING
+CREATE DATABASE E2E_QA_PROJECT_DB_CLONE
+CLONE E2E_QA_PROJECT_DB;
+
+SHOW SCHEMAS IN DATABASE E2E_QA_PROJECT_DB_CLONE;
+
+-- SCHEMA CLONING
+CREATE SCHEMA E2E_QA_PROJECT_DB.RAW_SCHEMA_CLONE
+CLONE E2E_QA_PROJECT_DB.RAW;
+
+--Verify schema clone
+SHOW TABLES IN SCHEMA E2E_QA_PROJECT_DB.RAW_SCHEMA_CLONE;
+
+
+
